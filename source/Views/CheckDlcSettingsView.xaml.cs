@@ -32,20 +32,40 @@ namespace CheckDlc.Views
             GogPanel.StoreApi = CheckDlc.GogApi;
 
             // List features
-            PART_FeatureDlc.ItemsSource = API.Instance.Database.Features.OrderBy(x => x.Name);
+            PART_FeatureDlc.ItemsSource = API.Instance?.Database?.Features?.OrderBy(x => x.Name);
 
-            // List GOG currencies
+            // List GOG currencies (populate immediately with defaults, refresh in background)
+            PART_GogCurrency.ItemsSource = GogApi.DefaultCurrencies.OrderBy(x => x.currency).ToList();
+            try
+            {
+                int idx = ((List<StoreCurrency>)PART_GogCurrency.ItemsSource)?.FindIndex(x => x.currency == PluginDatabase.PluginSettings.Settings.GogCurrency?.currency) ?? -1;
+                PART_GogCurrency.SelectedIndex = idx;
+            }
+            catch { }
+
             if (CheckDlc.GogApi != null)
             {
-                List<StoreCurrency> dataGog = CheckDlc.GogApi.GetCurrencies();
-                PART_GogCurrency.ItemsSource = dataGog?.OrderBy(x => x.currency).ToList();
-
-                try
+                System.Threading.Tasks.Task.Run(() =>
                 {
-                    int idx = ((List<StoreCurrency>)PART_GogCurrency.ItemsSource)?.FindIndex(x => x.currency == PluginDatabase.PluginSettings.Settings.GogCurrency?.currency) ?? -1;
-                    PART_GogCurrency.SelectedIndex = idx;
-                }
-                catch { }
+                    try
+                    {
+                        List<StoreCurrency> dataGog = CheckDlc.GogApi.GetCurrencies();
+                        if (dataGog?.Count > 0)
+                        {
+                            Dispatcher.BeginInvoke(new Action(() =>
+                            {
+                                PART_GogCurrency.ItemsSource = dataGog.OrderBy(x => x.currency).ToList();
+                                try
+                                {
+                                    int idx = ((List<StoreCurrency>)PART_GogCurrency.ItemsSource)?.FindIndex(x => x.currency == PluginDatabase.PluginSettings.Settings.GogCurrency?.currency) ?? -1;
+                                    PART_GogCurrency.SelectedIndex = idx;
+                                }
+                                catch { }
+                            }));
+                        }
+                    }
+                    catch { }
+                });
             }
 
             // List Origin currencies
@@ -60,9 +80,13 @@ namespace CheckDlc.Views
             }
             catch { }
 
-            SteamPanel.Visibility = (PluginDatabase.PluginSettings.Settings.PluginState.SteamIsEnabled && CheckDlc.SteamApi != null) ? Visibility.Visible : Visibility.Collapsed;
-            EpicPanel.Visibility = (PluginDatabase.PluginSettings.Settings.PluginState.EpicIsEnabled && CheckDlc.EpicApi != null) ? Visibility.Visible : Visibility.Collapsed;
-            GogPanel.Visibility = (PluginDatabase.PluginSettings.Settings.PluginState.GogIsEnabled && CheckDlc.GogApi != null) ? Visibility.Visible : Visibility.Collapsed;
+            try
+            {
+                SteamPanel.Visibility = (PluginDatabase.PluginSettings.Settings.PluginState.SteamIsEnabled && CheckDlc.SteamApi != null) ? Visibility.Visible : Visibility.Collapsed;
+                EpicPanel.Visibility = (PluginDatabase.PluginSettings.Settings.PluginState.EpicIsEnabled && CheckDlc.EpicApi != null) ? Visibility.Visible : Visibility.Collapsed;
+                GogPanel.Visibility = (PluginDatabase.PluginSettings.Settings.PluginState.GogIsEnabled && CheckDlc.GogApi != null) ? Visibility.Visible : Visibility.Collapsed;
+            }
+            catch { }
         }
 
 

@@ -16,6 +16,17 @@
 
 ---
 
+## 🌟 Key Improvements in CheckDLC-NG
+
+- **Responsive Settings & GOG Fix (v1.0.3)**: Eliminated UI thread freeze when opening settings and resolved GOG DLC `NullReferenceException` on empty descriptions.
+- **DLC List Display Fix (v1.0.2)**: Fixed default price filter bug that caused paid DLC lists to display as empty.
+- **Clean UI & Rounded Corners (v1.0.2)**: Eliminated overlapping header text and added 8px rounded corners matching the Penumbra design system.
+- **High-Performance Library Scans (v1.0.1)**: Scans are filtered upfront to supported store libraries, eliminating massive UI thread hangs and reducing scan times from 18+ minutes to seconds.
+- **Optimized SteamKit2 & Circuit Breakers**: Fast Steam AppDetails queries with intelligent backoff and bot-challenge protection for Epic GraphQL endpoints.
+- **Modern SDK-Style Project**: Converted to .NET SDK project targeting `.NET Framework 4.6.2` with C# 10 language features.
+
+---
+
 ## ✨ Features
 
 - **Multi-Store DLC Discovery**: Retrieves DLC listings and ownership data from Steam, Epic Games Store, GOG (including GOG OSS), EA App / Origin, PlayStation Network (PSN), and Nintendo eShop.
@@ -53,6 +64,8 @@
 If you enjoy CheckDLC-NG and would like to support ongoing development:
 
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20gOOvER-F16061?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/goover)
+
+Direct link: [https://ko-fi.com/goover](https://ko-fi.com/goover)
 
 ---
 

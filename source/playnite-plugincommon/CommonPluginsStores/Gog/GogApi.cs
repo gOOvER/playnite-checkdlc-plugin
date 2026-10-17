@@ -111,30 +111,12 @@ namespace CommonPluginsStores.Gog
             bool isLogged = CheckIsUserLoggedIn();
             if (isLogged)
             {
-                _ = SetStoredCookies(GetNewWebCookies(new List<string> { CurrentAccountInfos.Link }));
-
-                string response = Web.DownloadStringData(UrlAccountInfo, GetStoredCookies()).GetAwaiter().GetResult();
-                _ = Serialization.TryFromJson(response, out AccountBasicResponse accountBasicResponse);
-                AuthToken = new StoreToken
+                if (AuthToken == null && AccountBasic != null)
                 {
-                    Token = accountBasicResponse.AccessToken
-                };
-
-                if (AccountBasic?.IsLoggedIn ?? false)
-                {
-                    CurrentAccountInfos = new AccountInfos
+                    AuthToken = new StoreToken
                     {
-                        UserId = AccountBasic.UserId,
-                        Pseudo = AccountBasic.Username,
-                        Link = string.Format(UrlUser, AccountBasic.Username),
-                        Avatar = AccountBasic.Avatars.MenuUserAvBig2,
-                        IsPrivate = true,
-                        IsCurrent = true
+                        Token = AccountBasic.AccessToken
                     };
-                    SaveCurrentUser();
-                    _ = GetCurrentAccountInfos();
-
-                    Logger.Info($"{PluginName} logged");
                 }
             }
             else
@@ -604,8 +586,8 @@ namespace CommonPluginsStores.Gog
                     Id = productApiDetail?.Id.ToString(),
                     Name = productApiDetail?.Title,
                     Link = productApiDetail?.ProductLinks?.ProductCard,
-                    Image = "https:" + productApiDetail?.ProductImages?.Logo2x,
-                    Description = RemoveDescriptionPromos(productApiDetail.ProductDescription.Full).Trim(),
+                    Image = string.IsNullOrEmpty(productApiDetail?.ProductImages?.Logo2x) ? string.Empty : "https:" + productApiDetail.ProductImages.Logo2x,
+                    Description = RemoveDescriptionPromos(productApiDetail?.ProductDescription?.Full)?.Trim() ?? string.Empty,
                     Released = productApiDetail?.ReleaseDate
                 };
 
@@ -672,7 +654,7 @@ namespace CommonPluginsStores.Gog
                         {
                             Id = el.Id.ToString(),
                             Name = productApiDetail?.Title,
-                            Description = RemoveDescriptionPromos(productApiDetail?.ProductDescription?.Full).Trim(),
+                            Description = RemoveDescriptionPromos(productApiDetail?.ProductDescription?.Full)?.Trim() ?? string.Empty,
                             Image = string.IsNullOrEmpty(productApiDetail?.ProductImages?.Logo2x) ? string.Empty : "https:" + productApiDetail.ProductImages.Logo2x,
                             Link = string.Format(UrlGogGame, productApiDetail?.Slug),
                             IsOwned = IsOwned
@@ -945,6 +927,25 @@ namespace CommonPluginsStores.Gog
             };
         }
 
+        public static List<StoreCurrency> DefaultCurrencies => new List<StoreCurrency>
+        {
+            new StoreCurrency { country = "US", currency = "USD", symbol = "$" },
+            new StoreCurrency { country = "DE", currency = "EUR", symbol = "€" },
+            new StoreCurrency { country = "AT", currency = "EUR", symbol = "€" },
+            new StoreCurrency { country = "FR", currency = "EUR", symbol = "€" },
+            new StoreCurrency { country = "GB", currency = "GBP", symbol = "£" },
+            new StoreCurrency { country = "AU", currency = "AUD", symbol = "A$" },
+            new StoreCurrency { country = "PL", currency = "PLN", symbol = "PLN" },
+            new StoreCurrency { country = "CH", currency = "CHF", symbol = "CHF" },
+            new StoreCurrency { country = "CA", currency = "CAD", symbol = "C$" },
+            new StoreCurrency { country = "SE", currency = "SEK", symbol = "SEK" },
+            new StoreCurrency { country = "NO", currency = "NOK", symbol = "NOK" },
+            new StoreCurrency { country = "DK", currency = "DKK", symbol = "DKK" },
+            new StoreCurrency { country = "RU", currency = "RUB", symbol = "RUB" },
+            new StoreCurrency { country = "BR", currency = "BRL", symbol = "BRL" },
+            new StoreCurrency { country = "CN", currency = "CNY", symbol = "RMB" }
+        };
+
         public List<StoreCurrency> GetCurrencies()
         {
             try
@@ -963,52 +964,55 @@ namespace CommonPluginsStores.Gog
                 Common.LogError(ex, false, true, ClientName);
             }
 
-            Logger.Warn("Used USD only");
-            return new List<StoreCurrency>
-            {
-                new StoreCurrency { country = "US", currency = "USD", symbol = "$" }
-            };
+            return DefaultCurrencies;
         }
 
         private string RemoveDescriptionPromos(string originalDescription)
         {
             if (originalDescription.IsNullOrEmpty())
             {
-                return originalDescription;
+                return string.Empty;
             }
 
-            // Get opening element in description. Promos are always at the start of description.
-            // It has been seen that descriptions start with <a> or <div> elements
-            HtmlParser parser = new HtmlParser();
-            IHtmlDocument document = parser.Parse(originalDescription);
-            INode firstChild = document.Body.FirstChild;
-            if (firstChild == null || firstChild.NodeType != NodeType.Element || !firstChild.HasChildNodes)
+            try
             {
-                return originalDescription;
-            }
+                // Get opening element in description. Promos are always at the start of description.
+                // It has been seen that descriptions start with <a> or <div> elements
+                HtmlParser parser = new HtmlParser();
+                IHtmlDocument document = parser.Parse(originalDescription);
+                INode firstChild = document.Body.FirstChild;
+                if (firstChild == null || firstChild.NodeType != NodeType.Element || !firstChild.HasChildNodes)
+                {
+                    return originalDescription;
+                }
 
-            // It's possible to check if a description has a promo if the first element contains
-            // a child img element with a src that points to know promo image url patterns
-            IHtmlElement htmlElement = firstChild as IHtmlElement;
-            string promoUrlsRegex = @"https:\/\/items.gog.com\/(promobanners|autumn|fall|summer|winter)\/";
-            bool containsPromoImage = htmlElement.QuerySelectorAll("img")
-                        .Any(img => img.HasAttribute("src") && Regex.IsMatch(img.GetAttribute("src"), promoUrlsRegex, RegexOptions.IgnoreCase));
-            if (!containsPromoImage)
+                // It's possible to check if a description has a promo if the first element contains
+                // a child img element with a src that points to know promo image url patterns
+                IHtmlElement htmlElement = firstChild as IHtmlElement;
+                string promoUrlsRegex = @"https:\/\/items.gog.com\/(promobanners|autumn|fall|summer|winter)\/";
+                bool containsPromoImage = htmlElement.QuerySelectorAll("img")
+                            .Any(img => img.HasAttribute("src") && Regex.IsMatch(img.GetAttribute("src"), promoUrlsRegex, RegexOptions.IgnoreCase));
+                if (!containsPromoImage)
+                {
+                    return originalDescription;
+                }
+
+                // Remove all following <hr> and <br> elements that GOG adds after a promo
+                INode nextSibling = firstChild.NextSibling;
+                while (nextSibling != null && (nextSibling is IHtmlHrElement || nextSibling is IHtmlBreakRowElement))
+                {
+                    _ = document.Body.RemoveChild(nextSibling);
+                    nextSibling = firstChild.NextSibling;
+                }
+
+                // Remove initial opening element and return description without promo
+                _ = document.Body.RemoveChild(firstChild);
+                return document.Body.InnerHtml ?? string.Empty;
+            }
+            catch
             {
-                return originalDescription;
+                return originalDescription ?? string.Empty;
             }
-
-            // Remove all following <hr> and <br> elements that GOG adds after a promo
-            INode nextSibling = firstChild.NextSibling;
-            while (nextSibling != null && (nextSibling is IHtmlHrElement || nextSibling is IHtmlBreakRowElement))
-            {
-                _ = document.Body.RemoveChild(nextSibling);
-                nextSibling = firstChild.NextSibling;
-            }
-
-            // Remove initial opening element and return description without promo
-            _= document.Body.RemoveChild(firstChild);
-            return document.Body.InnerHtml;
         }
         #endregion
 

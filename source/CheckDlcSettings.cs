@@ -100,6 +100,14 @@ namespace CheckDlc
                     UseAuth = Settings.EpicSettings.UseAuth
                 };
             }
+            if (Settings.GogStoreSettings == null)
+            {
+                Settings.GogStoreSettings = new StoreSettings
+                {
+                    ForceAuth = true,
+                    UseAuth = true
+                };
+            }
         }
 
         // Code executed when settings view is opened and user starts editing values.

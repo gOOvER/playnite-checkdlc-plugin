@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.3] - 2026-10-17
+
+### Fixed
+- **Settings UI Freeze & Hang**: Fixed Playnite freeze and crash when opening CheckDLC settings caused by synchronous offscreen CEF browser navigation (`GetNewWebCookies`) within `GogApi.GetIsUserLoggedIn()`.
+- **GOG Currency Initialization**: Made GOG currency loading non-blocking by populating standard currencies immediately and refreshing store currencies asynchronously in the background.
+- **NullReferenceException in GOG DLC Fetching**: Fixed `NullReferenceException` in `GogApi.GetDlcInfos()` and `GetProductDetail()` when DLC description is null or empty after promo stripping.
+- **Safe HTML Promo Stripping**: Hardened `RemoveDescriptionPromos()` in `GogApi` to always return a non-null string and handle parsing errors gracefully.
+
+---
+
 ## [1.0.2] - 2026-10-06
 
 ### Fixed
