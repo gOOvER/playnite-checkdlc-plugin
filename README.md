@@ -6,13 +6,14 @@
 [![Website](https://img.shields.io/badge/playnite.goover.dev-Showcase%20%26%20Downloads-ea8024?style=flat-square&logo=googlechrome&logoColor=white)](https://playnite.goover.dev)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg?style=flat-square)](LICENSE)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support-F16061?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/goover)
+[![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=flat-square&logo=discord&logoColor=white)](https://dsc.gg/goover)
 
 > **CheckDLC-NG** is an advanced extension for the [Playnite](https://playnite.link/ "Playnite - video game library manager") video game library manager that helps you inspect, discover, track, and manage downloadable content (DLCs) across your game libraries directly within Playnite.
 >
 > Originally created as [CheckDlc](https://github.com/Lacro59/playnite-checkdlc-plugin) by Lacro59, now modernized, secured, and actively maintained as **CheckDLC-NG** by [gOOvER](https://github.com/gOOvER).
 
 🌐 **Official Showcase & Direct Downloads**: [https://playnite.goover.dev/](https://playnite.goover.dev/)  
-[GitHub Repository](https://github.com/gOOvER/playnite-checkdlc-plugin) | [Issue Tracker](https://github.com/gOOvER/playnite-checkdlc-plugin/issues)
+[GitHub Repository](https://github.com/gOOvER/playnite-checkdlc-plugin) | [Issue Tracker](https://github.com/gOOvER/playnite-checkdlc-plugin/issues) | [Discord](https://dsc.gg/goover)
 
 ---
 
@@ -63,6 +64,7 @@
 
 If you enjoy CheckDLC-NG and would like to support ongoing development:
 
+[![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://dsc.gg/goover)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20gOOvER-F16061?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/goover)
 
 Direct link: [https://ko-fi.com/goover](https://ko-fi.com/goover)
