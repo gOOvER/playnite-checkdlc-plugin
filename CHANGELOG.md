@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Steam Store Caching & Rate-Limit Pacing**: Extended `SteamApi.GetAppDetails` local cache from 24 hours (`1440` min) to 7 days (`10080` min) so repeat scans skip already cached Steam app/DLC metadata, and improved network pacing (`1200ms` base delay + `15s`/`30s` adaptive backoff on HTTP 429).
+- **Reusable Store Clients & Pre-Filtered Refresh**: Reused `SteamDlc`, `GogDlc`, `EpicDlc`, `OriginDlc`, `PsnDlc`, and `NintendoDlc` client instances across games instead of reallocating per game, and filtered out disabled stores upfront in `CheckDlcDatabase.Refresh()`.
+
+### Fixed
+- **Notification Spam on Unauthenticated Stores**: Deduplicated unauthenticated store notifications in `GogDlc` and `EpicDlc` so users are notified once per session instead of once per game.
+- **GOG DLC Null Safety**: Added null guards for null product entries and empty `Slug` values in `GogApi.GetDlcInfos()`.
+- **Refresh Duration Logging**: Fixed elapsed time formatting in `CheckDlcDatabase.Refresh()` to log total minutes (`(int)ts.TotalMinutes`) instead of wrapping at 60 minutes.
+
 ---
 
 ## [1.0.3] - 2026-10-17

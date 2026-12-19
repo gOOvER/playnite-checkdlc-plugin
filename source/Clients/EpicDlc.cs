@@ -17,6 +17,7 @@ namespace CheckDlc.Clients
     public class EpicDlc : GenericDlc
     {
         private static bool _settingsOpen = false;
+        private static bool _notAuthNotified = false;
         public static bool SettingsOpen
         {
             get => _settingsOpen;
@@ -26,6 +27,7 @@ namespace CheckDlc.Clients
                 _settingsOpen = value;
                 if (_settingsOpen)
                 {
+                    _notAuthNotified = false;
                     EpicApi?.ResetIsUserLoggedIn();
                 }
             }
@@ -72,8 +74,9 @@ namespace CheckDlc.Clients
                     Logger.Info($"Find {newDlcs?.Count} dlc(s)");
                     return newDlcs?.Count > 0 ? newDlcs : gameDlcs;
                 }
-                else
+                else if (!_notAuthNotified)
                 {
+                    _notAuthNotified = true;
                     ShowNotificationPluginNoAuthenticate(string.Format(ResourceProvider.GetString("LOCCommonStoresNoAuthenticate"), ClientName), ExternalPlugin.CheckDlc);
                 }
             }

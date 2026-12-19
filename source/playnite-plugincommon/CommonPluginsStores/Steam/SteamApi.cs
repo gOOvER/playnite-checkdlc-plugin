@@ -977,7 +977,8 @@ namespace CommonPluginsStores.Steam
         public StoreAppDetailsResult GetAppDetails(uint appId, int retryCount)
         {
             string cachePath = Path.Combine(PathAppsData, appId + ".json");
-            StoreAppDetailsResult storeAppDetailsResult = LoadData<StoreAppDetailsResult>(cachePath, 1440);
+            // Cache app/DLC details for 7 days (10080 min) to dramatically speed up repeat scans
+            StoreAppDetailsResult storeAppDetailsResult = LoadData<StoreAppDetailsResult>(cachePath, 10080);
 
             if (storeAppDetailsResult == null)
             {
@@ -987,8 +988,8 @@ namespace CommonPluginsStores.Steam
 
                 while (attempt < maxAttempts)
                 {
-                    // Rate limit: 250ms initial, on rate-limit retry wait 2s * attempt
-                    Thread.Sleep(attempt == 0 ? 250 : 2000 * attempt);
+                    // Polite pacing (1200ms) on network calls; adaptive 15s -> 30s backoff when Steam returns 429
+                    Thread.Sleep(attempt == 0 ? 1200 : 15000 * attempt);
                     string response = Web.DownloadStringData(url).GetAwaiter().GetResult();
 
                     if (!string.IsNullOrEmpty(response) && Serialization.TryFromJson(response, out Dictionary<string, StoreAppDetailsResult> parsedData))

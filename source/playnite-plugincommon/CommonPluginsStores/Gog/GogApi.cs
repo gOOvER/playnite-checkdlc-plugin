@@ -637,8 +637,13 @@ namespace CommonPluginsStores.Gog
                 return dlcs;
             }
 
-            foreach (Product el in dlcsData?.Products)
+            foreach (Product el in dlcsData.Products)
             {
+                if (el == null)
+                {
+                    continue;
+                }
+
                 try
                 {
                     ProductApiDetail productApiDetail = GetProductDetail(el.Id.ToString());
@@ -656,7 +661,7 @@ namespace CommonPluginsStores.Gog
                             Name = productApiDetail?.Title,
                             Description = RemoveDescriptionPromos(productApiDetail?.ProductDescription?.Full)?.Trim() ?? string.Empty,
                             Image = string.IsNullOrEmpty(productApiDetail?.ProductImages?.Logo2x) ? string.Empty : "https:" + productApiDetail.ProductImages.Logo2x,
-                            Link = string.Format(UrlGogGame, productApiDetail?.Slug),
+                            Link = string.IsNullOrEmpty(productApiDetail?.Slug) ? string.Empty : string.Format(UrlGogGame, productApiDetail.Slug),
                             IsOwned = IsOwned
                         };
 

@@ -17,6 +17,37 @@ namespace CheckDlc.Services
     {
         public bool SettingsOpen { get; set; } = false;
 
+        private SteamDlc _steamDlc;
+        private GogDlc _gogDlc;
+        private EpicDlc _epicDlc;
+        private OriginDlc _originDlc;
+        private PsnDlc _psnDlc;
+        private NintendoDlc _nintendoDlc;
+
+        private bool IsStoreEnabled(Guid pluginId)
+        {
+            ExternalPlugin pluginType = PlayniteTools.GetPluginType(pluginId);
+            switch (pluginType)
+            {
+                case ExternalPlugin.SteamLibrary:
+                    return PluginSettings.Settings.PluginState.SteamIsEnabled;
+                case ExternalPlugin.GogLibrary:
+                case ExternalPlugin.GogOssLibrary:
+                    return PluginSettings.Settings.PluginState.GogIsEnabled;
+                case ExternalPlugin.EpicLibrary:
+                case ExternalPlugin.LegendaryLibrary:
+                    return PluginSettings.Settings.PluginState.EpicIsEnabled;
+                case ExternalPlugin.OriginLibrary:
+                    return PluginSettings.Settings.PluginState.OriginIsEnabled;
+                case ExternalPlugin.PSNLibrary:
+                    return PluginSettings.Settings.PluginState.PsnIsEnabled;
+                case ExternalPlugin.NintendoLibrary:
+                    return PluginSettings.Settings.PluginState.NintendosEnabled;
+                default:
+                    return false;
+            }
+        }
+
 
         public CheckDlcDatabase(CheckDlcSettingsViewModel PluginSettings, string PluginUserDataPath) : base(PluginSettings, "CheckDlc", PluginUserDataPath)
         {
@@ -86,8 +117,8 @@ namespace CheckDlc.Services
                     case ExternalPlugin.SteamLibrary:
                         if (PluginSettings.Settings.PluginState.SteamIsEnabled)
                         {
-                            SteamDlc steamDlc = new SteamDlc();
-                            dlcs = steamDlc.GetGameDlc(game);
+                            _steamDlc = _steamDlc ?? new SteamDlc();
+                            dlcs = _steamDlc.GetGameDlc(game);
                         }
                         break;
 
@@ -95,8 +126,8 @@ namespace CheckDlc.Services
                     case ExternalPlugin.GogOssLibrary:
                         if (PluginSettings.Settings.PluginState.GogIsEnabled)
                         {
-                            GogDlc gogDlc = new GogDlc();
-                            dlcs = gogDlc.GetGameDlc(game);
+                            _gogDlc = _gogDlc ?? new GogDlc();
+                            dlcs = _gogDlc.GetGameDlc(game);
                         }
                         break;
 
@@ -104,8 +135,8 @@ namespace CheckDlc.Services
                     case ExternalPlugin.LegendaryLibrary:
                         if (PluginSettings.Settings.PluginState.EpicIsEnabled)
                         {
-                            EpicDlc epicDlc = new EpicDlc();
-                            dlcs = epicDlc.GetGameDlc(game);
+                            _epicDlc = _epicDlc ?? new EpicDlc();
+                            dlcs = _epicDlc.GetGameDlc(game);
                         }
                         break;
 
@@ -113,24 +144,24 @@ namespace CheckDlc.Services
                     case ExternalPlugin.OriginLibrary:
                         if (PluginSettings.Settings.PluginState.OriginIsEnabled)
                         {
-                            OriginDlc originDlc = new OriginDlc();
-                            dlcs = originDlc.GetGameDlc(game);
+                            _originDlc = _originDlc ?? new OriginDlc();
+                            dlcs = _originDlc.GetGameDlc(game);
                         }
                         break;
 
                     case ExternalPlugin.PSNLibrary:
                         if (PluginSettings.Settings.PluginState.PsnIsEnabled)
                         {
-                            PsnDlc psnDlc = new PsnDlc();
-                            dlcs = psnDlc.GetGameDlc(game);
+                            _psnDlc = _psnDlc ?? new PsnDlc();
+                            dlcs = _psnDlc.GetGameDlc(game);
                         }
                         break;
 
                     case ExternalPlugin.NintendoLibrary:
                         if (PluginSettings.Settings.PluginState.NintendosEnabled)
                         {
-                            NintendoDlc nintendoDlc = new NintendoDlc();
-                            dlcs = nintendoDlc.GetGameDlc(game);
+                            _nintendoDlc = _nintendoDlc ?? new NintendoDlc();
+                            dlcs = _nintendoDlc.GetGameDlc(game);
                         }
                         break;
 
@@ -205,7 +236,7 @@ namespace CheckDlc.Services
                 return;
             }
 
-            // Filter out unsupported libraries upfront unless manually configured
+            // Filter out unsupported and disabled libraries upfront unless manually configured
             List<Guid> validIds = ids.Where(id =>
             {
                 Game g = API.Instance.Database.Games.Get(id);
@@ -213,7 +244,7 @@ namespace CheckDlc.Services
                 {
                     return false;
                 }
-                if (CheckDlc.SupportedLibrary.Contains(g.PluginId))
+                if (CheckDlc.SupportedLibrary.Contains(g.PluginId) && IsStoreEnabled(g.PluginId))
                 {
                     return true;
                 }
@@ -269,7 +300,7 @@ namespace CheckDlc.Services
 
                 stopWatch.Stop();
                 TimeSpan ts = stopWatch.Elapsed;
-                Logger.Info($"Task Refresh(){(a.CancelToken.IsCancellationRequested ? " canceled" : string.Empty)} - {string.Format("{0:00}:{1:00}.{2:00}", ts.Minutes, ts.Seconds, ts.Milliseconds / 10)} for {a.CurrentProgressValue}/{validIds.Count} items");
+                Logger.Info($"Task Refresh(){(a.CancelToken.IsCancellationRequested ? " canceled" : string.Empty)} - {string.Format("{0:00}:{1:00}.{2:00}", (int)ts.TotalMinutes, ts.Seconds, ts.Milliseconds / 10)} for {a.CurrentProgressValue}/{validIds.Count} items");
 
                 Database.EndBufferUpdate();
                 API.Instance.Database.EndBufferUpdate();
