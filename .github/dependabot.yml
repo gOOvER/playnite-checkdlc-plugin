@@ -6,6 +6,10 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 5
+    ignore:
+      # Playnite 10 host ships Newtonsoft.Json 10.0.3 & AngleSharp 0.9.9 without binding redirects
+      - dependency-name: "Newtonsoft.Json"
+      - dependency-name: "AngleSharp"
     labels:
       - "dependencies"
       - "security"
