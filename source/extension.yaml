@@ -1,5 +1,5 @@
 Id: goover_CheckDLCNG_Plugin
-Name: CheckDLCNG
+Name: CheckDLC Reforged
 Author: gOOvER
 Version: 1.0.4
 Module: CheckDlc.dll
@@ -7,10 +7,10 @@ Type: GenericPlugin
 Icon: icon.png
 Links:
   - Name: Website
-    Url: https://playnite.goover.dev
+    Url: https://niteforge.dev
   - Name: GitHub
-    Url: https://github.com/gOOvER/playnite-checkdlc-plugin
+    Url: https://github.com/NiteForge/CheckDLC
   - Name: Issues
-    Url: https://github.com/gOOvER/playnite-checkdlc-plugin/issues
+    Url: https://github.com/NiteForge/CheckDLC/issues
   - Name: Ko-fi
     Url: https://ko-fi.com/goover
