@@ -433,26 +433,34 @@ namespace CheckDlc.Services
 
         public override void ActionAfterRefresh(GameDlc item)
         {
-            Game game = API.Instance.Database.Games.Get(item.Id);
-            if ((item?.HasData ?? false) && PluginSettings.Settings.DlcFeature != null)
+            if (item == null || PluginSettings.Settings.DlcFeature == null)
             {
-                if (game.FeatureIds != null)
-                {
-                    _ = game.FeatureIds.AddMissing(PluginSettings.Settings.DlcFeature.Id);
-                }
-                else
-                {
-                    game.FeatureIds = new List<Guid> { PluginSettings.Settings.DlcFeature.Id };
-                }
-                API.Instance.Database.Games.Update(game);
+                return;
             }
-            else
+
+            Game game = API.Instance.Database.Games.Get(item.Id);
+            if (game == null)
             {
-                if (PluginSettings.Settings.DlcFeature?.Id != null && game.FeatureIds?.Find(x => x == PluginSettings.Settings.DlcFeature?.Id) != null)
+                return;
+            }
+
+            Guid featureId = PluginSettings.Settings.DlcFeature.Id;
+            if (item.HasData)
+            {
+                if (game.FeatureIds == null)
                 {
-                    _ = game.FeatureIds.Remove(PluginSettings.Settings.DlcFeature.Id);
+                    game.FeatureIds = new List<Guid> { featureId };
                     API.Instance.Database.Games.Update(game);
                 }
+                else if (!game.FeatureIds.Contains(featureId))
+                {
+                    game.FeatureIds.Add(featureId);
+                    API.Instance.Database.Games.Update(game);
+                }
+            }
+            else if (game.FeatureIds != null && game.FeatureIds.Remove(featureId))
+            {
+                API.Instance.Database.Games.Update(game);
             }
         }
 
