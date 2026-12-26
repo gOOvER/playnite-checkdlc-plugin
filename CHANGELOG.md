@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **Notification Spam on Unauthenticated Stores**: Deduplicated unauthenticated store notifications in `GogDlc` and `EpicDlc` so users are notified once per session instead of once per game.
 - **Playnite Freeze / Crash After Large Refresh (`0xc0000409`)**: Fixed `CheckDlcDatabase.ActionAfterRefresh()` unconditionally calling `API.Instance.Database.Games.Update(game)` on every game even when `DlcFeature` was already present, which caused a massive event storm on `EndBufferUpdate()` after scanning 1,700+ games in 32-bit Playnite.
+- **Steam Owned DLCs Marked as Not Owned**: Fixed `SteamApi.GetGamesDlcsOwned()` returning early with only base games from `GetOwnedGames` (which omits DLC AppIDs) instead of merging `UserData.RgOwnedApps`, and ensured `GetDlcInfos()` still checks cached owned DLCs on disk when the Steam web cookie expires.
 - **GOG DLC Null Safety**: Added null guards for null product entries and empty `Slug` values in `GogApi.GetDlcInfos()`.
 - **Refresh Duration Logging**: Fixed elapsed time formatting in `CheckDlcDatabase.Refresh()` to log total minutes (`(int)ts.TotalMinutes`) instead of wrapping at 60 minutes.
 

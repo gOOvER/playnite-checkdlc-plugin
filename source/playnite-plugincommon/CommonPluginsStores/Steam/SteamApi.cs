@@ -636,7 +636,8 @@ namespace CommonPluginsStores.Steam
                 }
 
                 // 3. Build DlcInfos in order; fall back to legacy GetAppDetails only for any IDs missing from batch
-                bool checkOwned = accountInfos != null && accountInfos.IsCurrent;
+                // Check ownership whenever user is logged in OR cached owned apps/DLCs exist on disk (prevents expired cookies from wiping ownership)
+                bool checkOwned = (accountInfos != null && accountInfos.IsCurrent) || (CurrentGamesDlcsOwned != null && CurrentGamesDlcsOwned.Count > 0);
                 string steamLang = CodeLang.GetSteamLang(Local);
 
                 foreach (uint x in ids)
@@ -833,25 +834,40 @@ namespace CommonPluginsStores.Steam
 
             try
             {
-                // Prefer Steam Web API when key is available and auth cookies are not used
-                if (!StoreSettings.UseAuth && !CurrentAccountInfos.ApiKey.IsNullOrEmpty() && ulong.TryParse(CurrentAccountInfos.UserId, out ulong steamId))
+                // Merge BOTH cookie-based UserData.RgOwnedApps (includes ALL owned DLCs!) and Steam Web API GetOwnedGames (base games only)
+                HashSet<string> ownedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                if (UserData?.RgOwnedApps != null)
                 {
-                    List<SteamOwnedGame> ownedGames = SteamKit.GetOwnedGames(CurrentAccountInfos.ApiKey, steamId);
-                    if (ownedGames?.Count > 0)
+                    foreach (uint appId in UserData.RgOwnedApps)
                     {
-                        ObservableCollection<GameDlcOwned> ownedViaApi = new ObservableCollection<GameDlcOwned>();
-                        ownedGames.ForEach(x => ownedViaApi.Add(new GameDlcOwned { Id = x.Appid.ToString() }));
-                        return ownedViaApi;
+                        ownedIds.Add(appId.ToString());
                     }
                 }
 
-                // Fallback: cookie-based UserData
-                ObservableCollection<GameDlcOwned> GamesDlcsOwned = new ObservableCollection<GameDlcOwned>();
-                UserData?.RgOwnedApps?.ForEach(x =>
+                if (!CurrentAccountInfos.ApiKey.IsNullOrEmpty() && ulong.TryParse(CurrentAccountInfos.UserId, out ulong steamId))
                 {
-                    GamesDlcsOwned.Add(new GameDlcOwned { Id = x.ToString() });
-                });
-                return GamesDlcsOwned;
+                    List<SteamOwnedGame> ownedGames = SteamKit.GetOwnedGames(CurrentAccountInfos.ApiKey, steamId);
+                    if (ownedGames != null)
+                    {
+                        foreach (SteamOwnedGame game in ownedGames)
+                        {
+                            ownedIds.Add(game.Appid.ToString());
+                        }
+                    }
+                }
+
+                if (ownedIds.Count == 0)
+                {
+                    return null;
+                }
+
+                ObservableCollection<GameDlcOwned> result = new ObservableCollection<GameDlcOwned>();
+                foreach (string id in ownedIds)
+                {
+                    result.Add(new GameDlcOwned { Id = id });
+                }
+                return result;
             }
             catch (Exception ex)
             {
