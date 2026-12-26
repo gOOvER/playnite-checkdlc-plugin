@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using static CommonPluginsShared.PlayniteTools;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace CheckDlc.Services
 {
@@ -274,40 +275,79 @@ namespace CheckDlc.Services
 
                 a.ProgressMaxValue = validIds.Count;
 
-                foreach (Guid id in validIds)
+                // Group by store and process independent stores concurrently while keeping per-store pacing polite
+                object syncLock = new object();
+                int processed = 0;
+
+                List<List<Guid>> storeGroups = validIds
+                    .GroupBy(id =>
+                    {
+                        Game g = API.Instance.Database.Games.Get(id);
+                        return g != null ? PlayniteTools.GetPluginType(g.PluginId) : ExternalPlugin.None;
+                    })
+                    .Select(grp => grp.ToList())
+                    .ToList();
+
+                ParallelOptions parallelOptions = new ParallelOptions
                 {
-                    Game game = API.Instance.Database.Games.Get(id);
-                    a.Text = $"{PluginName} - {message}"
-                        + (validIds.Count == 1 ? string.Empty : "\n\n" + $"{a.CurrentProgressValue}/{a.ProgressMaxValue}")
-                        + "\n" + game?.Name + (game?.Source == null ? string.Empty : $" ({game?.Source.Name})");
+                    MaxDegreeOfParallelism = Math.Min(4, Math.Max(1, storeGroups.Count)),
+                    CancellationToken = a.CancelToken
+                };
 
-                    if (a.CancelToken.IsCancellationRequested)
+                try
+                {
+                    Parallel.ForEach(storeGroups, parallelOptions, storeIds =>
                     {
-                        break;
-                    }
+                        foreach (Guid id in storeIds)
+                        {
+                            if (a.CancelToken.IsCancellationRequested)
+                            {
+                                break;
+                            }
 
-                    try
-                    {
-                        RefreshNoLoader(id);
-                    }
-                    catch (Exception ex)
-                    {
-                        Common.LogError(ex, false, true, PluginName);
-                    }
+                            Game game = API.Instance.Database.Games.Get(id);
+                            int current = Volatile.Read(ref processed);
+                            lock (syncLock)
+                            {
+                                a.Text = $"{PluginName} - {message}"
+                                    + (validIds.Count == 1 ? string.Empty : "\n\n" + $"{current}/{validIds.Count}")
+                                    + "\n" + game?.Name + (game?.Source == null ? string.Empty : $" ({game?.Source.Name})");
+                            }
 
-                    a.CurrentProgressValue++;
+                            try
+                            {
+                                RefreshNoLoader(id, syncLock);
+                            }
+                            catch (Exception ex)
+                            {
+                                Common.LogError(ex, false, true, PluginName);
+                            }
+
+                            int done = Interlocked.Increment(ref processed);
+                            lock (syncLock)
+                            {
+                                a.CurrentProgressValue = done;
+                            }
+                        }
+                    });
+                }
+                catch (OperationCanceledException)
+                {
+                    // User canceled progress dialog
                 }
 
                 stopWatch.Stop();
                 TimeSpan ts = stopWatch.Elapsed;
-                Logger.Info($"Task Refresh(){(a.CancelToken.IsCancellationRequested ? " canceled" : string.Empty)} - {string.Format("{0:00}:{1:00}.{2:00}", (int)ts.TotalMinutes, ts.Seconds, ts.Milliseconds / 10)} for {a.CurrentProgressValue}/{validIds.Count} items");
+                Logger.Info($"Task Refresh(){(a.CancelToken.IsCancellationRequested ? " canceled" : string.Empty)} - {string.Format("{0:00}:{1:00}.{2:00}", (int)ts.TotalMinutes, ts.Seconds, ts.Milliseconds / 10)} for {processed}/{validIds.Count} items");
 
                 Database.EndBufferUpdate();
                 API.Instance.Database.EndBufferUpdate();
             }, globalProgressOptions);
         }
 
-        public override void RefreshNoLoader(Guid id)
+        public override void RefreshNoLoader(Guid id) => RefreshNoLoader(id, null);
+
+        private void RefreshNoLoader(Guid id, object dbLock)
         {
             Game game = API.Instance.Database.Games.Get(id);
             Logger.Info($"RefreshNoLoader({game?.Name} - {game?.Id})");
@@ -317,7 +357,19 @@ namespace CheckDlc.Services
                 return;
             }
 
-            GameDlc loadedItem = Get(id, true);
+            GameDlc loadedItem;
+            if (dbLock != null)
+            {
+                lock (dbLock)
+                {
+                    loadedItem = Get(id, true);
+                }
+            }
+            else
+            {
+                loadedItem = Get(id, true);
+            }
+
             if (loadedItem == null)
             {
                 return;
@@ -326,39 +378,56 @@ namespace CheckDlc.Services
             if (CheckDlc.SupportedLibrary.Contains(game.PluginId) && !loadedItem.IsManual)
             {
                 GameDlc webItem = GetWeb(id);
-                if (webItem != null)
+                if (dbLock != null)
                 {
-                    webItem.PriceNotification = loadedItem.PriceNotification;
-                    if (!ReferenceEquals(loadedItem, webItem))
+                    lock (dbLock)
                     {
-                        Update(webItem);
+                        ApplyRefreshedItem(loadedItem, webItem);
                     }
-                    ActionAfterRefresh(webItem);
                 }
                 else
                 {
-                    ActionAfterRefresh(loadedItem);
+                    ApplyRefreshedItem(loadedItem, webItem);
                 }
             }
             else if (loadedItem.IsManual)
             {
                 GameDlc webItem = GetManual(id, loadedItem.AppId);
-                if (webItem != null)
+                if (dbLock != null)
                 {
-                    if (!ReferenceEquals(loadedItem, webItem))
+                    lock (dbLock)
                     {
-                        Update(webItem);
+                        ApplyRefreshedItem(loadedItem, webItem, preservePriceNotification: false);
                     }
-                    ActionAfterRefresh(webItem);
                 }
                 else
                 {
-                    ActionAfterRefresh(loadedItem);
+                    ApplyRefreshedItem(loadedItem, webItem, preservePriceNotification: false);
                 }
             }
             else
             {
                 Logger.Warn($"The plugin does not support the library {PlayniteTools.GetSourceByPluginId(game.PluginId)}");
+            }
+        }
+
+        private void ApplyRefreshedItem(GameDlc loadedItem, GameDlc webItem, bool preservePriceNotification = true)
+        {
+            if (webItem != null)
+            {
+                if (preservePriceNotification)
+                {
+                    webItem.PriceNotification = loadedItem.PriceNotification;
+                }
+                if (!ReferenceEquals(loadedItem, webItem))
+                {
+                    Update(webItem);
+                }
+                ActionAfterRefresh(webItem);
+            }
+            else
+            {
+                ActionAfterRefresh(loadedItem);
             }
         }
 

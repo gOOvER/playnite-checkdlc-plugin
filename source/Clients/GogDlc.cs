@@ -44,7 +44,7 @@ namespace CheckDlc.Clients
         public override List<Dlc> GetGameDlc(Game game)
         {
             Logger.Info($"Get dlc for {game.Name} with {ClientName}");
-            List<Dlc> gameDlcs = PluginDatabase.Get(game)?.Items ?? new List<Dlc>();
+            List<Dlc> gameDlcs = PluginDatabase.GetOnlyCache(game.Id)?.Items ?? new List<Dlc>();
 
             try
             {

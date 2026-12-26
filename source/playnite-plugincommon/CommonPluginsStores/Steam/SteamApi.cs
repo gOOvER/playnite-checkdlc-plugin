@@ -57,6 +57,8 @@ namespace CommonPluginsStores.Steam
         private static string UrlUserData => UrlStore + @"/dynamicstore/userdata/";
         private static string UrlWishlist => UrlStore + @"/wishlist/profiles/{0}/";
         private static string UrlWishlistRemove => UrlStore + @"/api/removefromwishlist";
+        private static string UrlApiDlcForApp => UrlStore + @"/api/dlcforapp/?appid={0}&l={1}";
+        private static string UrlStoreBrowseGetItems => UrlApi + @"/IStoreBrowseService/GetItems/v1/?input_json={0}";
 
         private static string UrlApiGameDetails => UrlStore + @"/api/appdetails?appids={0}&l={1}";
         private static string UrlSteamGame => UrlStore + @"/app/{0}";
@@ -528,8 +530,71 @@ namespace CommonPluginsStores.Steam
 
         public override ObservableCollection<DlcInfos> GetDlcInfos(string id, AccountInfos accountInfos)
         {
+            if (uint.TryParse(id, out uint appId))
+            {
+                List<uint> dlcIds = GetGameDlcIdsFast(appId);
+                if (dlcIds != null)
+                {
+                    return dlcIds.Count > 0
+                        ? GetDlcInfos(dlcIds, accountInfos)
+                        : new ObservableCollection<DlcInfos>();
+                }
+            }
+
             GameInfos gameInfos = GetGameInfos(id, accountInfos);
             return gameInfos?.Dlcs ?? new ObservableCollection<DlcInfos>();
+        }
+
+        private List<uint> GetGameDlcIdsFast(uint appId)
+        {
+            try
+            {
+                string cachePath = Path.Combine(PathAppsData, appId + ".json");
+                StoreAppDetailsResult cached = LoadData<StoreAppDetailsResult>(cachePath, 10080);
+                if (cached?.data != null)
+                {
+                    return (cached.data.dlc ?? new List<uint>()).Distinct().OrderBy(x => x).ToList();
+                }
+
+                // Fast lightweight endpoint (~150ms pacing) returns all DLC IDs for a game without hitting appdetails rate limits
+                Thread.Sleep(150);
+                string url = string.Format(UrlApiDlcForApp, appId, CodeLang.GetSteamLang(Local));
+                string response = Web.DownloadStringData(url).GetAwaiter().GetResult();
+
+                if (!string.IsNullOrEmpty(response) && Serialization.TryFromJson(response, out SteamDlcForAppResponse dlcResp) && dlcResp != null && dlcResp.status == 1)
+                {
+                    List<uint> dlcIds = (dlcResp.dlc ?? new List<SteamDlcForAppItem>())
+                        .Where(x => x != null && x.id > 0)
+                        .Select(x => x.id)
+                        .Distinct()
+                        .OrderBy(x => x)
+                        .ToList();
+
+                    // Cache empty DLC list for 7 days so games with 0 DLCs never re-hit Steam on repeat scans
+                    if (dlcIds.Count == 0)
+                    {
+                        StoreAppDetailsResult stub = new StoreAppDetailsResult
+                        {
+                            success = true,
+                            data = new StoreAppDetailsResult.AppDetails
+                            {
+                                steam_appid = appId,
+                                name = dlcResp.name,
+                                dlc = new List<uint>()
+                            }
+                        };
+                        FileSystem.WriteStringToFile(cachePath, Serialization.ToJson(stub));
+                    }
+
+                    return dlcIds;
+                }
+            }
+            catch (Exception ex)
+            {
+                Common.LogError(ex, false, false, PluginName);
+            }
+
+            return null;
         }
 
         public ObservableCollection<DlcInfos> GetDlcInfos(List<uint> ids, AccountInfos accountInfos)
@@ -537,24 +602,62 @@ namespace CommonPluginsStores.Steam
             try
             {
                 ObservableCollection<DlcInfos> dlcs = new ObservableCollection<DlcInfos>();
-                ids.ForEach(x =>
+                if (ids == null || ids.Count == 0)
                 {
-                    StoreAppDetailsResult storeAppDetailsResult = GetAppDetails(x, 1);
+                    return dlcs;
+                }
+
+                Dictionary<uint, StoreAppDetailsResult> resolved = new Dictionary<uint, StoreAppDetailsResult>();
+                List<uint> uncachedIds = new List<uint>();
+
+                // 1. Load already-cached DLCs from 7-day disk cache (0ms)
+                foreach (uint dlcId in ids)
+                {
+                    string cachePath = Path.Combine(PathAppsData, dlcId + ".json");
+                    StoreAppDetailsResult cached = LoadData<StoreAppDetailsResult>(cachePath, 10080);
+                    if (cached?.data != null)
+                    {
+                        resolved[dlcId] = cached;
+                    }
+                    else
+                    {
+                        uncachedIds.Add(dlcId);
+                    }
+                }
+
+                // 2. Batch-fetch up to 50 uncached DLCs per single HTTP request via Steam IStoreBrowseService/GetItems/v1
+                if (uncachedIds.Count > 0)
+                {
+                    Dictionary<uint, StoreAppDetailsResult> batchFetched = FetchStoreBrowseBatch(uncachedIds);
+                    foreach (KeyValuePair<uint, StoreAppDetailsResult> kv in batchFetched)
+                    {
+                        resolved[kv.Key] = kv.Value;
+                    }
+                }
+
+                // 3. Build DlcInfos in order; fall back to legacy GetAppDetails only for any IDs missing from batch
+                bool checkOwned = accountInfos != null && accountInfos.IsCurrent;
+                string steamLang = CodeLang.GetSteamLang(Local);
+
+                foreach (uint x in ids)
+                {
+                    if (!resolved.TryGetValue(x, out StoreAppDetailsResult storeAppDetailsResult) || storeAppDetailsResult?.data == null)
+                    {
+                        storeAppDetailsResult = GetAppDetails(x, 1);
+                    }
+
                     if (storeAppDetailsResult?.data != null)
                     {
-                        bool isOwned = false;
-                        if (accountInfos != null && accountInfos.IsCurrent)
-                        {
-                            isOwned = IsDlcOwned(storeAppDetailsResult?.data.steam_appid.ToString());
-                        }
+                        string appIdStr = storeAppDetailsResult.data.steam_appid.ToString();
+                        bool isOwned = checkOwned && IsDlcOwned(appIdStr);
 
                         DlcInfos dlc = new DlcInfos
                         {
-                            Id = storeAppDetailsResult.data.steam_appid.ToString(),
+                            Id = appIdStr,
                             Name = storeAppDetailsResult.data.name,
-                            Description = ParseDescription(storeAppDetailsResult?.data.about_the_game),
+                            Description = ParseDescription(storeAppDetailsResult.data.about_the_game),
                             Image = storeAppDetailsResult.data.header_image,
-                            Link = string.Format(UrlSteamGameLocalised, storeAppDetailsResult.data.steam_appid.ToString(), CodeLang.GetSteamLang(Local)),
+                            Link = string.Format(UrlSteamGameLocalised, appIdStr, steamLang),
                             IsOwned = isOwned,
                             Price = storeAppDetailsResult.data.is_free ? "0" : storeAppDetailsResult.data.price_overview?.final_formatted,
                             PriceBase = storeAppDetailsResult.data.is_free ? "0" : storeAppDetailsResult.data.price_overview?.initial_formatted
@@ -562,7 +665,7 @@ namespace CommonPluginsStores.Steam
 
                         dlcs.Add(dlc);
                     }
-                });
+                }
 
                 return dlcs;
             }
@@ -572,6 +675,151 @@ namespace CommonPluginsStores.Steam
             }
 
             return null;
+        }
+
+        private Dictionary<uint, StoreAppDetailsResult> FetchStoreBrowseBatch(List<uint> appIds)
+        {
+            Dictionary<uint, StoreAppDetailsResult> results = new Dictionary<uint, StoreAppDetailsResult>();
+            if (appIds == null || appIds.Count == 0)
+            {
+                return results;
+            }
+
+            string steamLang = CodeLang.GetSteamLang(Local);
+            string countryCode = "US";
+            try
+            {
+                countryCode = RegionInfo.CurrentRegion.TwoLetterISORegionName;
+            }
+            catch
+            {
+                // Keep default US
+            }
+
+            const int batchSize = 50;
+            for (int offset = 0; offset < appIds.Count; offset += batchSize)
+            {
+                List<uint> chunk = appIds.Skip(offset).Take(batchSize).ToList();
+                try
+                {
+                    if (offset > 0)
+                    {
+                        Thread.Sleep(200);
+                    }
+
+                    string idsJson = string.Join(",", chunk.Select(id => $"{{\"appid\":{id}}}"));
+                    string inputJson = $"{{\"ids\":[{idsJson}],\"context\":{{\"language\":\"{steamLang}\",\"country_code\":\"{countryCode}\"}},\"data_request\":{{\"include_assets\":true,\"include_basic_info\":true}}}}";
+                    string url = string.Format(UrlStoreBrowseGetItems, Uri.EscapeDataString(inputJson));
+                    string response = Web.DownloadStringData(url).GetAwaiter().GetResult();
+
+                    if (string.IsNullOrEmpty(response) || !Serialization.TryFromJson(response, out StoreBrowseGetItemsResponse parsed) || parsed?.response?.store_items == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (StoreBrowseItem item in parsed.response.store_items)
+                    {
+                        if (item == null || item.appid == 0 || string.IsNullOrEmpty(item.name))
+                        {
+                            continue;
+                        }
+
+                        string headerUrl = string.Empty;
+                        if (item.assets != null && !string.IsNullOrEmpty(item.assets.asset_url_format) && !string.IsNullOrEmpty(item.assets.header))
+                        {
+                            headerUrl = "https://shared.akamai.steamstatic.com/store_item_assets/" +
+                                item.assets.asset_url_format.Replace("${FILENAME}", item.assets.header);
+                        }
+
+                        bool isFree = item.is_free || (item.best_purchase_option != null && item.best_purchase_option.final_price_in_cents == "0");
+                        StoreAppDetailsResult.AppDetails.PriceOverview priceOverview = null;
+                        if (!isFree && item.best_purchase_option != null && !string.IsNullOrEmpty(item.best_purchase_option.formatted_final_price))
+                        {
+                            priceOverview = new StoreAppDetailsResult.AppDetails.PriceOverview
+                            {
+                                final_formatted = item.best_purchase_option.formatted_final_price,
+                                initial_formatted = !string.IsNullOrEmpty(item.best_purchase_option.formatted_original_price)
+                                    ? item.best_purchase_option.formatted_original_price
+                                    : item.best_purchase_option.formatted_final_price
+                            };
+                        }
+
+                        StoreAppDetailsResult details = new StoreAppDetailsResult
+                        {
+                            success = true,
+                            data = new StoreAppDetailsResult.AppDetails
+                            {
+                                steam_appid = item.appid,
+                                name = item.name,
+                                about_the_game = item.basic_info?.short_description ?? string.Empty,
+                                header_image = headerUrl,
+                                is_free = isFree,
+                                price_overview = priceOverview
+                            }
+                        };
+
+                        results[item.appid] = details;
+                        string cachePath = Path.Combine(PathAppsData, item.appid + ".json");
+                        FileSystem.WriteStringToFile(cachePath, Serialization.ToJson(details));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Common.LogError(ex, false, false, PluginName);
+                }
+            }
+
+            return results;
+        }
+
+        private class SteamDlcForAppResponse
+        {
+            public int status { get; set; }
+            public string name { get; set; }
+            public List<SteamDlcForAppItem> dlc { get; set; }
+        }
+
+        private class SteamDlcForAppItem
+        {
+            public uint id { get; set; }
+        }
+
+        private class StoreBrowseGetItemsResponse
+        {
+            public StoreBrowseResponseBody response { get; set; }
+        }
+
+        private class StoreBrowseResponseBody
+        {
+            public List<StoreBrowseItem> store_items { get; set; }
+        }
+
+        private class StoreBrowseItem
+        {
+            public uint appid { get; set; }
+            public string name { get; set; }
+            public bool is_free { get; set; }
+            public StoreBrowseBasicInfo basic_info { get; set; }
+            public StoreBrowseAssets assets { get; set; }
+            public StoreBrowsePurchaseOption best_purchase_option { get; set; }
+        }
+
+        private class StoreBrowseBasicInfo
+        {
+            public string short_description { get; set; }
+        }
+
+        private class StoreBrowseAssets
+        {
+            public string asset_url_format { get; set; }
+            public string header { get; set; }
+        }
+
+        private class StoreBrowsePurchaseOption
+        {
+            public string final_price_in_cents { get; set; }
+            public string formatted_final_price { get; set; }
+            public string formatted_original_price { get; set; }
         }
         #endregion
 

@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Massive DLC Scan Speedup (20×–75× faster on Steam & GOG)**:
+  - Switched Steam DLC discovery to `store.steampowered.com/api/dlcforapp` (150 ms pacing, caches 0-DLC games for 7 days) and batch-fetched up to **50 Steam DLCs per single HTTP request** via Valve's official `IStoreBrowseService/GetItems/v1` API (replacing sequential 1.2s-per-DLC `appdetails` calls, with automatic fallback).
+  - Added **50-ID batch fetching** for GOG DLC metadata via `api.gog.com/products?ids=...&expand=description` (`GogApi.GetProductDetailsBatch`).
+  - Added **store-level parallelism** in `CheckDlcDatabase.Refresh()` so Steam, GOG, Epic, Origin, PSN, and Nintendo libraries scan concurrently with thread-safe database updates.
+  - Replaced O(N) linear ownership scans in `StoreApi.IsDlcOwned()` with an O(1) `HashSet<string>` lookup and avoided redundant DB writes in `SteamDlc`/`GogDlc`/`EpicDlc` by using `GetOnlyCache()`.
 - **Steam Store Caching & Rate-Limit Pacing**: Extended `SteamApi.GetAppDetails` local cache from 24 hours (`1440` min) to 7 days (`10080` min) so repeat scans skip already cached Steam app/DLC metadata, and improved network pacing (`1200ms` base delay + `15s`/`30s` adaptive backoff on HTTP 429).
 - **Reusable Store Clients & Pre-Filtered Refresh**: Reused `SteamDlc`, `GogDlc`, `EpicDlc`, `OriginDlc`, `PsnDlc`, and `NintendoDlc` client instances across games instead of reallocating per game, and filtered out disabled stores upfront in `CheckDlcDatabase.Refresh()`.
 

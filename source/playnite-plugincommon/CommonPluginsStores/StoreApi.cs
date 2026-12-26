@@ -70,22 +70,55 @@ namespace CommonPluginsStores
         }
 
         private ObservableCollection<GameDlcOwned> _currentGamesDlcsOwned;
+        private HashSet<string> _ownedDlcIdSet;
+        private readonly object _ownedDlcLock = new object();
+
         public ObservableCollection<GameDlcOwned> CurrentGamesDlcsOwned
         {
             get
             {
-                if (_currentGamesDlcsOwned == null)
+                lock (_ownedDlcLock)
                 {
-                    _currentGamesDlcsOwned = LoadGamesDlcsOwned() ?? GetGamesDlcsOwned() ?? LoadGamesDlcsOwned(false);
-                    if (_currentGamesDlcsOwned != null)
+                    if (_currentGamesDlcsOwned == null)
                     {
-                        _ = SaveGamesDlcsOwned(_currentGamesDlcsOwned);
+                        _currentGamesDlcsOwned = LoadGamesDlcsOwned() ?? GetGamesDlcsOwned() ?? LoadGamesDlcsOwned(false);
+                        if (_currentGamesDlcsOwned != null)
+                        {
+                            _ = SaveGamesDlcsOwned(_currentGamesDlcsOwned);
+                        }
+                        RebuildOwnedDlcIdSet();
                     }
+                    return _currentGamesDlcsOwned;
                 }
-                return _currentGamesDlcsOwned;
             }
 
-            set => SetValue(ref _currentGamesDlcsOwned, value);
+            set
+            {
+                lock (_ownedDlcLock)
+                {
+                    SetValue(ref _currentGamesDlcsOwned, value);
+                    RebuildOwnedDlcIdSet();
+                }
+            }
+        }
+
+        private void RebuildOwnedDlcIdSet()
+        {
+            if (_currentGamesDlcsOwned == null)
+            {
+                _ownedDlcIdSet = null;
+                return;
+            }
+
+            HashSet<string> set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (GameDlcOwned item in _currentGamesDlcsOwned)
+            {
+                if (!string.IsNullOrEmpty(item?.Id))
+                {
+                    set.Add(item.Id);
+                }
+            }
+            _ownedDlcIdSet = set;
         }
         #endregion
 
@@ -490,8 +523,15 @@ namespace CommonPluginsStores
         {
             try
             {
-                bool IsOwned = CurrentGamesDlcsOwned?.Count(x => x.Id.IsEqual(id)) > 0;
-                return IsOwned;
+                if (string.IsNullOrEmpty(id))
+                {
+                    return false;
+                }
+
+                // Ensure owned list & O(1) HashSet are initialized
+                _ = CurrentGamesDlcsOwned;
+                HashSet<string> set = _ownedDlcIdSet;
+                return set != null && set.Contains(id);
             }
             catch (Exception ex)
             {

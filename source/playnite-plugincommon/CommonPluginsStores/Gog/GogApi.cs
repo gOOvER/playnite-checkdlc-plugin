@@ -56,6 +56,7 @@ namespace CommonPluginsStores.Gog
         private static string UrlApiGamePlayFriendAchievements => UrlApiGamePlay + @"/clients/{0}/users/{1}/friends_achievements_unlock_progresses";
 
         private static string UrlApiGameInfo => UrlApi + @"/products/{0}?expand=description&locale={1}";
+        private static string UrlApiGameInfoBatch => UrlApi + @"/products?ids={0}&expand=description&locale={1}";
 
         private static string UrlApiPrice => UrlApi + @"/products/prices?ids={0}&countryCode={1}&currency={2}";
 
@@ -637,6 +638,15 @@ namespace CommonPluginsStores.Gog
                 return dlcs;
             }
 
+            List<string> dlcIds = dlcsData.Products
+                .Where(el => el != null)
+                .Select(el => el.Id.ToString())
+                .Distinct()
+                .ToList();
+
+            Dictionary<string, ProductApiDetail> detailsById = GetProductDetailsBatch(dlcIds);
+            bool checkOwned = accountInfos != null && accountInfos.IsCurrent;
+
             foreach (Product el in dlcsData.Products)
             {
                 if (el == null)
@@ -646,18 +656,19 @@ namespace CommonPluginsStores.Gog
 
                 try
                 {
-                    ProductApiDetail productApiDetail = GetProductDetail(el.Id.ToString());
+                    string elId = el.Id.ToString();
+                    if (!detailsById.TryGetValue(elId, out ProductApiDetail productApiDetail) || productApiDetail == null)
+                    {
+                        productApiDetail = GetProductDetail(elId);
+                    }
+
                     if (productApiDetail != null)
                     {
-                        bool IsOwned = false;
-                        if (accountInfos != null && accountInfos.IsCurrent)
-                        {
-                            IsOwned = IsDlcOwned(el.Id.ToString());
-                        }
+                        bool IsOwned = checkOwned && IsDlcOwned(elId);
 
                         DlcInfos dlc = new DlcInfos
                         {
-                            Id = el.Id.ToString(),
+                            Id = elId,
                             Name = productApiDetail?.Title,
                             Description = RemoveDescriptionPromos(productApiDetail?.ProductDescription?.Full)?.Trim() ?? string.Empty,
                             Image = string.IsNullOrEmpty(productApiDetail?.ProductImages?.Logo2x) ? string.Empty : "https:" + productApiDetail.ProductImages.Logo2x,
@@ -811,6 +822,69 @@ namespace CommonPluginsStores.Gog
             return accountBasicResponse;
         }
 
+
+        public Dictionary<string, ProductApiDetail> GetProductDetailsBatch(IEnumerable<string> ids)
+        {
+            Dictionary<string, ProductApiDetail> results = new Dictionary<string, ProductApiDetail>(StringComparer.OrdinalIgnoreCase);
+            if (ids == null)
+            {
+                return results;
+            }
+
+            List<string> uncached = new List<string>();
+            foreach (string id in ids.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                string cachePath = Path.Combine(PathAppsData, id + ".json");
+                ProductApiDetail cached = LoadData<ProductApiDetail>(cachePath, 1440);
+                if (cached != null)
+                {
+                    results[id] = cached;
+                }
+                else
+                {
+                    uncached.Add(id);
+                }
+            }
+
+            if (uncached.Count == 0)
+            {
+                return results;
+            }
+
+            string lang = CodeLang.GetGogLang(Local).ToLower();
+            const int batchSize = 50;
+            for (int offset = 0; offset < uncached.Count; offset += batchSize)
+            {
+                List<string> chunk = uncached.Skip(offset).Take(batchSize).ToList();
+                try
+                {
+                    string url = string.Format(UrlApiGameInfoBatch, string.Join(",", chunk), lang);
+                    string response = Web.DownloadStringData(url).GetAwaiter().GetResult();
+                    if (!string.IsNullOrEmpty(response) && !response.Contains("<!DOCTYPE html>", StringComparison.InvariantCultureIgnoreCase))
+                    {
+                        if (Serialization.TryFromJson(response, out List<ProductApiDetail> batchList) && batchList != null)
+                        {
+                            foreach (ProductApiDetail detail in batchList)
+                            {
+                                if (detail != null && detail.Id > 0)
+                                {
+                                    string detailId = detail.Id.ToString();
+                                    results[detailId] = detail;
+                                    string cachePath = Path.Combine(PathAppsData, detailId + ".json");
+                                    FileSystem.WriteStringToFile(cachePath, Serialization.ToJson(detail));
+                                }
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Common.LogError(ex, false, false, PluginName);
+                }
+            }
+
+            return results;
+        }
 
         public ProductApiDetail GetProductDetail(string id)
         {
