@@ -1,4 +1,4 @@
-﻿<controls:PluginUserControlExtend
+<controls:PluginUserControlExtend
         x:Class="CheckDlc.Controls.PluginListDlc"
         xmlns:controls="clr-namespace:CommonPluginsShared.Controls"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -11,7 +11,6 @@
         xmlns:converters1="clr-namespace:CommonPluginsShared.Converters"
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
         mc:Ignorable="d"
-        Height="{Binding RelativeSource={RelativeSource AncestorType=ContentControl}, Path=Height}"
         d:DataContext="{d:DesignInstance local:PPluginListDlcDataContext, IsDesignTimeCreatable=True}">
 
     <controls:PluginUserControlExtend.Resources>
@@ -56,14 +55,12 @@
 
     <Grid Name="PART_GridContener">
         <ListBox Name="PART_Dlcs"
-                 Height="{Binding ElementName=PART_GridContener, Path=ActualHeight}"
                  ItemsSource="{Binding ItemsSource}"
                  Background="Transparent"
                  BorderThickness="0"
                  Padding="0"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                 ScrollViewer.VerticalScrollBarVisibility="Auto"
-                 ScrollViewer.CanContentScroll="False"
+                 ScrollViewer.VerticalScrollBarVisibility="Disabled"
                  ItemContainerStyle="{StaticResource DlcCardItemStyle}">
             <ListBox.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -106,13 +103,16 @@
                                    TextTrimming="CharacterEllipsis"
                                    VerticalAlignment="Center" />
 
-                        <!-- Owned Badge -->
+                        <!-- Owned Badge (Green Checkmark) -->
                         <Border Grid.Row="0" Grid.Column="4"
                                 Background="#2810B981" BorderBrush="#6634D399" BorderThickness="1"
                                 CornerRadius="6" Padding="10,3" VerticalAlignment="Center"
                                 Visibility="{Binding IsOwned, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}">
-                            <TextBlock Text="{DynamicResource LOCCheckDlcOwned}"
-                                       Foreground="#34D399" FontSize="12" FontWeight="SemiBold" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="✓ " Foreground="#34D399" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource LOCCheckDlcOwned}"
+                                           Foreground="#34D399" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
                         </Border>
 
                         <!-- Price / Free Badge (when not owned) -->
